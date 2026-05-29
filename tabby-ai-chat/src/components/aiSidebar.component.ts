@@ -5,6 +5,7 @@ import { CommandApprovalService } from '../services/commandApproval.service'
 import { AIMessage } from '../api/interfaces'
 import { AppService } from 'tabby-core'
 import { SettingsTabComponent } from 'tabby-settings'
+import { Clipboard } from '@angular/cdk/clipboard'
 
 @Component({
     selector: 'ai-sidebar',
@@ -22,6 +23,7 @@ export class AISidebarComponent implements OnInit, OnDestroy {
     constructor (
         public chatService: AIChatService,
         public approvalService: CommandApprovalService,
+        private clipboard: Clipboard,
         private appService: AppService,
         private cdr: ChangeDetectorRef,
         private el: ElementRef,
@@ -99,6 +101,10 @@ export class AISidebarComponent implements OnInit, OnDestroy {
 
     closeSidebar (): void {
         this.chatService.hide()
+    }
+
+    copyCommand (command: string): void {
+        this.clipboard.copy(command)
     }
 
     openSettings (): void {

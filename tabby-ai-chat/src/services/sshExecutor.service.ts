@@ -6,8 +6,15 @@ import { Logger, LogService } from 'tabby-core'
 import { ExecutionResult } from '../api/interfaces'
 
 const DEFAULT_TIMEOUT = 60000
-const SENTINEL_START = '\n__TABBY_AI_CMD_START__'
-const SENTINEL_END = '\n__TABBY_AI_CMD_END__\n'
+
+const PROMPT_PATTERNS = [
+    /\n[^\n]*\$ $/,
+    /\n[^\n]*#\s$/,
+    /\n[^\n]*>\s$/,
+    /\n[^\n]*❯\s$/,
+    /\n[^\n]*➜\s$/,
+    /\n[^\n]*~\s*$/,
+]
 
 @Injectable({ providedIn: 'root' })
 export class SSHExtractorService {
@@ -46,36 +53,23 @@ export class SSHExtractorService {
         this.activeExecution = { abort }
 
         let outputBuffer = ''
-        let started = false
-        let ended = false
+        let completed = false
+        let capturing = false
+        let promptCount = 0
 
         const outputSub = session.output$.subscribe({
             next: (data: string) => {
-                if (ended) return
+                if (completed) return
 
-                if (!started && data.includes(SENTINEL_START)) {
-                    started = true
-                    const idx = data.indexOf(SENTINEL_START) + SENTINEL_START.length
-                    const remaining = data.substring(idx)
-                    if (remaining.includes(SENTINEL_END)) {
-                        const endIdx = remaining.indexOf(SENTINEL_END)
-                        outputBuffer += remaining.substring(0, endIdx)
-                        ended = true
-                        abort.next()
-                    } else {
-                        outputBuffer = remaining
-                    }
-                    return
+                if (capturing) {
+                    outputBuffer += data
                 }
 
-                if (started) {
-                    if (data.includes(SENTINEL_END)) {
-                        const endIdx = data.indexOf(SENTINEL_END)
-                        outputBuffer += data.substring(0, endIdx)
-                        ended = true
+                if (this.detectPrompt(outputBuffer)) {
+                    promptCount++
+                    if (promptCount >= 1) {
+                        completed = true
                         abort.next()
-                    } else {
-                        outputBuffer += data
                     }
                 }
             },
@@ -84,10 +78,10 @@ export class SSHExtractorService {
             },
         })
 
-        const wrappedCommand = `stty -echo 2>/dev/null; echo "${SENTINEL_START}"; ${command}; echo "${SENTINEL_END}"; stty echo 2>/dev/null\n`
+        capturing = true
 
         this.logger.info(`Executing command via SSH: "${command}"`)
-        session.write(Buffer.from(wrappedCommand, 'utf-8'))
+        session.write(Buffer.from(`${command}\n`, 'utf-8'))
 
         return new Observable<ExecutionResult>(observer => {
             const subscription = abort.pipe(
@@ -99,7 +93,7 @@ export class SSHExtractorService {
                     subscription.unsubscribe()
 
                     const duration = Date.now() - startTime
-                    const cleanOutput = this.cleanOutput(outputBuffer)
+                    const cleanOutput = this.cleanCommandOutput(outputBuffer, command)
 
                     this.logger.info(`Command completed in ${duration}ms`)
                     this.activeExecution = null
@@ -121,7 +115,7 @@ export class SSHExtractorService {
                     this.activeExecution = null
 
                     observer.next({
-                        stdout: this.cleanOutput(outputBuffer),
+                        stdout: this.cleanCommandOutput(outputBuffer, command),
                         stderr: errorMsg,
                         exitCode: -1,
                         duration,
@@ -138,11 +132,35 @@ export class SSHExtractorService {
         )
     }
 
-    private cleanOutput (raw: string): string {
-        return raw
-            .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
-            .replace(/\x1B\[[0-9;]*[a-zA-Z]/g, '')
-            .trim()
+    private detectPrompt (output: string): boolean {
+        const tail = output.slice(-200)
+        for (const pattern of PROMPT_PATTERNS) {
+            if (pattern.test(tail)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private cleanCommandOutput (raw: string, command: string): string {
+        let cleaned = raw
+        cleaned = cleaned.replace(/\x1B\[[0-9;]*[a-zA-Z]/g, '')
+        cleaned = cleaned.replace(/\x1B\][^\x07]*\x07/g, '')
+        cleaned = cleaned.replace(/\x1B\[[\?]?[0-9;]*[a-zA-Z]/g, '')
+        cleaned = cleaned.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
+        cleaned = cleaned.replace(/\r\n/g, '\n')
+        cleaned = cleaned.replace(/\r/g, '')
+        const lines = cleaned.split('\n')
+        const filtered = lines.filter(line => {
+            const trimmed = line.trim()
+            if (!trimmed) return false
+            if (/^\$?\s*$/.test(trimmed)) return false
+            if (/^\S+@\S+:.+\$\s*$/.test(trimmed)) return false
+            if (/^\[.*\]\$\s*$/.test(trimmed)) return false
+            if (/^[❯➜▶]\s*$/.test(trimmed)) return false
+            return true
+        })
+        return filtered.join('\n').trim()
     }
 
     abortCurrentExecution (): void {

@@ -1,7 +1,11 @@
 .ai-sidebar-root
   .ai-sidebar-header
     .ai-sidebar-header-title
-      span 🤖 AI Chat
+      svg.ai-header-icon(width='16', height='16', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2', stroke-linecap='round', stroke-linejoin='round')
+        path(d='M12 2L2 7l10 5 10-5-10-5z')
+        path(d='M2 17l10 5 10-5')
+        path(d='M2 12l10 5 10-5')
+      span AI Chat
     .ai-sidebar-header-actions
       button.btn-header((click)='openSettings()', title='配置')
         svg(width='14', height='14', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2', stroke-linecap='round', stroke-linejoin='round')
@@ -16,43 +20,110 @@
           line(x1='18', y1='6', x2='6', y2='18')
           line(x1='6', y1='6', x2='18', y2='18')
 
-  .ai-error-banner(*ngIf='errorMessage') {{ errorMessage }}
+  .ai-error-banner(*ngIf='errorMessage')
+    svg(width='14', height='14', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+      circle(cx='12', cy='12', r='10')
+      line(x1='12', y1='8', x2='12', y2='12')
+      line(x1='12', y1='16', x2='12.01', y2='16')
+    span {{ errorMessage }}
 
   .ai-sidebar-messages(#messageContainer)
     .ai-empty-state(*ngIf='messages.length === 0 && !loading')
+      .ai-empty-icon
+        svg(width='48', height='48', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='1.5', stroke-linecap='round', stroke-linejoin='round')
+          path(d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z')
       p 输入自然语言描述你想执行的操作
       p AI 将为你生成安全的命令
 
     ng-container(*ngFor='let msg of messages')
       .ai-message([class.user]='msg.role === "user"', [class.assistant]='msg.role === "assistant"', [class.system]='msg.role === "system"')
-        .ai-message-role {{ msg.role === 'user' ? '你' : msg.role === 'assistant' ? 'AI 助手' : '系统' }}
-        .ai-message-content {{ msg.content }}
+        .ai-message-avatar
+          svg(*ngIf='msg.role === "user"', width='14', height='14', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+            path(d='M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2')
+            circle(cx='12', cy='7', r='4')
+          svg(*ngIf='msg.role === "assistant"', width='14', height='14', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+            path(d='M12 2L2 7l10 5 10-5-10-5z')
+            path(d='M2 17l10 5 10-5')
+            path(d='M2 12l10 5 10-5')
+        .ai-message-body
+          .ai-message-content(*ngIf='msg.content') {{ msg.content }}
 
-        .ai-command-card(*ngIf='msg.command', [style.border-left-color]='getRiskColor(msg.command.riskLevel)')
-          .ai-command-card-command {{ msg.command.command }}
-          .ai-command-card-risk
-            span([style.color]='getRiskColor(msg.command.riskLevel)') ⚠ {{ getRiskLabel(msg.command.riskLevel) }}
-            span  ({{ msg.command.riskLevel }})
-          .ai-command-card-status([style.color]='getStatusColor(msg.approvalStatus)') {{ getStatusLabel(msg.approvalStatus) }}
+          .ai-command-card(*ngIf='msg.command', [attr.data-risk]='msg.command.riskLevel')
+            .ai-command-card-title
+              svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+                polyline(points='4 17 10 11 4 5')
+                line(x1='12', y1='19', x2='20', y2='19')
+              span 建议命令
+            .ai-command-card-body
+              .ai-command-card-command
+                span.ai-command-text {{ msg.command.command }}
+                button.btn-copy((click)='copyCommand(msg.command.command)', title='复制命令')
+                  svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+                    rect(x='9', y='9', width='13', height='13', rx='2', ry='2')
+                    path(d='M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1')
+            .ai-command-card-security
+              .ai-security-item.ai-risk-badge([attr.data-risk]='msg.command.riskLevel')
+                svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+                  path(d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z')
+                span {{ getRiskLabel(msg.command.riskLevel) }}
+              .ai-security-item(*ngIf='msg.command.needApproval')
+                svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+                  path(d='M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z')
+                  line(x1='12', y1='9', x2='12', y2='13')
+                  line(x1='12', y1='17', x2='12.01', y2='17')
+                span 需审批
+              .ai-security-item(*ngIf='!msg.command.needApproval')
+                svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+                  polyline(points='20 6 9 17 4 12')
+                span 自动执行
+              .ai-command-card-status-badge([attr.data-status]='msg.approvalStatus') {{ getStatusLabel(msg.approvalStatus) }}
 
-        .ai-approval-buttons(*ngIf='msg.command && msg.approvalStatus === "pending"')
-          button.btn-approve((click)='approveCommand(msg.id)', [disabled]='loading') ✓ 执行
-          button.btn-reject((click)='rejectCommand(msg.id)') ✕ 拒绝
+            .ai-approval-buttons(*ngIf='msg.command && msg.approvalStatus === "pending"')
+              button.btn-approve((click)='approveCommand(msg.id)', [disabled]='loading')
+                svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+                  polyline(points='20 6 9 17 4 12')
+                span 执行
+              button.btn-reject((click)='rejectCommand(msg.id)')
+                svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+                  line(x1='18', y1='6', x2='6', y2='18')
+                  line(x1='6', y1='6', x2='18', y2='18')
+                span 拒绝
 
-        .ai-execution-result(*ngIf='msg.executionResult')
-          .ai-execution-result-header 执行结果
-          .ai-execution-result-output(*ngIf='msg.executionResult.stdout') {{ msg.executionResult.stdout }}
-          .ai-execution-result-output.stderr(*ngIf='msg.executionResult.stderr') {{ msg.executionResult.stderr }}
-          .ai-execution-result-meta
-            span 耗时: {{ msg.executionResult.duration }}ms
-            span(*ngIf='msg.executionResult.exitCode !== null')  | 退出码: {{ msg.executionResult.exitCode }}
+          .ai-execution-result(*ngIf='msg.executionResult', [attr.data-exit]='msg.executionResult.exitCode')
+            .ai-execution-result-header
+              .ai-execution-result-title
+                svg(*ngIf='msg.executionResult.exitCode === 0', width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+                  path(d='M22 11.08V12a10 10 0 1 1-5.93-9.14')
+                  polyline(points='22 4 12 14.01 9 11.01')
+                svg(*ngIf='msg.executionResult.exitCode !== 0 && msg.executionResult.exitCode !== null', width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+                  circle(cx='12', cy='12', r='10')
+                  line(x1='15', y1='9', x2='9', y2='15')
+                  line(x1='9', y1='9', x2='15', y2='15')
+                span 执行结果
+              .ai-execution-result-exitcode(*ngIf='msg.executionResult.exitCode !== null', [class.success]='msg.executionResult.exitCode === 0', [class.fail]='msg.executionResult.exitCode !== 0')
+                | 退出码: {{ msg.executionResult.exitCode }}
+            .ai-execution-result-output(*ngIf='msg.executionResult.stdout') {{ msg.executionResult.stdout }}
+            .ai-execution-result-output.stderr(*ngIf='msg.executionResult.stderr') {{ msg.executionResult.stderr }}
+            .ai-execution-result-meta
+              span 耗时: {{ msg.executionResult.duration }}ms
 
-        .ai-approval-buttons(*ngIf='msg.executionResult')
-          button.btn-explain((click)='explainOutput()') 💡 解释输出
+          .ai-approval-buttons(*ngIf='msg.executionResult')
+            button.btn-explain((click)='explainOutput()')
+              svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+                circle(cx='12', cy='12', r='10')
+                path(d='M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3')
+                line(x1='12', y1='17', x2='12.01', y2='17')
+              span 解释输出
 
     .ai-loading-indicator(*ngIf='loading')
-      .spinner
-      span AI 正在生成命令...
+      .ai-loading-avatar
+        svg(width='14', height='14', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+          path(d='M12 2L2 7l10 5 10-5-10-5z')
+          path(d='M2 17l10 5 10-5')
+          path(d='M2 12l10 5 10-5')
+      .ai-loading-content
+        .spinner
+        span AI 正在思考...
 
   .ai-input-area
     textarea(
@@ -63,4 +134,11 @@
       [disabled]='loading'
     )
     .ai-input-area-actions
-      button.btn-send((click)='sendMessage()', [disabled]='!userInput.trim() || loading') 发送
+      .ai-input-area-actions-left
+        // 预留其它按钮位置
+      .ai-input-area-actions-right
+        button.btn-send((click)='sendMessage()', [disabled]='!userInput.trim() || loading')
+          svg(width='14', height='14', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+            line(x1='22', y1='2', x2='11', y2='13')
+            polygon(points='22 2 15 22 11 13 2 9 22 2')
+          span 发送

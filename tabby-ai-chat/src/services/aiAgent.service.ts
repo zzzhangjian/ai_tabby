@@ -47,6 +47,20 @@ export class AIAgentService {
         logService: LogService,
     ) {
         this.logger = logService.create('ai-agent')
+        this.initConfigWatch()
+    }
+
+    private initConfigWatch (): void {
+        this.configService.ready$.subscribe(ready => {
+            if (ready) {
+                this.refreshClient()
+            }
+        })
+
+        this.configService.changed$.subscribe(() => {
+            this.refreshClient()
+        })
+
         this.refreshClient()
     }
 
@@ -63,8 +77,10 @@ export class AIAgentService {
                 baseURL: cfg.apiBaseURL,
                 dangerouslyAllowBrowser: true,
             })
+            this.logger.info('OpenAI client initialized')
         } else {
             this.client = null
+            this.logger.info('OpenAI client not initialized: missing apiKey or apiBaseURL')
         }
     }
 
@@ -85,16 +101,12 @@ export class AIAgentService {
         userMessage: string,
         serverContext?: { host?: string; user?: string; cwd?: string },
     ): Observable<GeneratedCommand> {
-        if (!this.client) {
-            return throwError(() => new Error('AI API 未配置，请在设置中填写 API Key 和 Base URL'))
-        }
-
         this.refreshClient()
         if (!this.client) {
             return throwError(() => new Error('AI API 未配置，请在设置中填写 API Key 和 Base URL'))
         }
 
-        const cfg = this.configService.store.aiChatPlugin as AIPluginConfig
+        const cfg = this.getPluginConfig()
 
         let contextStr = ''
         if (serverContext) {
@@ -184,7 +196,7 @@ export class AIAgentService {
             return throwError(() => new Error('AI API 未配置'))
         }
 
-        const cfg = this.configService.store.aiChatPlugin as AIPluginConfig
+        const cfg = this.getPluginConfig()
 
         const prompt = `请用简洁的中文解释以下命令的执行结果：
 

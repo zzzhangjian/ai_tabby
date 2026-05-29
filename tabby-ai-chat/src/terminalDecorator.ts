@@ -24,7 +24,17 @@ export class AIChatTerminalDecorator extends TerminalDecorator {
             cwd: '/',
         }
 
-        this.aiChatService.attachToTab(tabId, sshTab.session!, serverContext)
+        if (sshTab.session) {
+            this.aiChatService.attachToTab(tabId, sshTab.session, serverContext)
+        }
+
+        this.subscribeUntilDetached(terminal, sshTab.sessionChanged$.subscribe(session => {
+            if (session) {
+                this.aiChatService.attachToTab(tabId, session, serverContext)
+            } else {
+                this.aiChatService.detachFromTab(tabId)
+            }
+        }))
 
         this.subscribeUntilDetached(terminal, sshTab.destroyed$.subscribe(() => {
             this.aiChatService.detachFromTab(tabId)

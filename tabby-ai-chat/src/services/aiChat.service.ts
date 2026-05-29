@@ -193,7 +193,29 @@ export class AIChatService {
     private async executeApprovedCommand (command: GeneratedCommand, messageId: string): Promise<void> {
         if (!this.activeSession) {
             this.updateMessageStatus(messageId, 'error')
-            this.approvalService.setError('没有活跃的 SSH 会话')
+            const errorResult: ExecutionResult = {
+                stdout: '',
+                stderr: '没有活跃的 SSH 会话，请先连接到远程服务器',
+                exitCode: -1,
+                duration: 0,
+                errorMessage: '没有活跃的 SSH 会话',
+            }
+            this.setExecutionResult(messageId, errorResult)
+            this.approvalService.setError('没有活跃的 SSH 会话，请先连接到远程服务器')
+            return
+        }
+
+        if (!this.activeSession.open) {
+            this.updateMessageStatus(messageId, 'error')
+            const errorResult: ExecutionResult = {
+                stdout: '',
+                stderr: 'SSH 会话已断开，请重新连接',
+                exitCode: -1,
+                duration: 0,
+                errorMessage: 'SSH 会话已断开',
+            }
+            this.setExecutionResult(messageId, errorResult)
+            this.approvalService.setError('SSH 会话已断开，请重新连接')
             return
         }
 
