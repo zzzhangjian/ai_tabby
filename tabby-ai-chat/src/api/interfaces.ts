@@ -70,6 +70,15 @@ export interface ServerContext {
     cwd?: string
 }
 
+export interface ChatSession {
+    id: string
+    title: string
+    messages: AIMessage[]
+    serverContext: ServerContext
+    createdAt: string
+    updatedAt: string
+}
+
 export const DEFAULT_AI_CONFIG: AIPluginConfig = {
     apiBaseURL: 'https://api.openai.com/v1',
     apiKey: '',

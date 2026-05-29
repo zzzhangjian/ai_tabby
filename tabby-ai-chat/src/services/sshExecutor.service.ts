@@ -8,12 +8,10 @@ import { ExecutionResult } from '../api/interfaces'
 const DEFAULT_TIMEOUT = 60000
 
 const PROMPT_PATTERNS = [
-    /\n[^\n]*\$ $/,
-    /\n[^\n]*#\s$/,
-    /\n[^\n]*>\s$/,
-    /\n[^\n]*❯\s$/,
-    /\n[^\n]*➜\s$/,
-    /\n[^\n]*~\s*$/,
+    /\n[^\n]*[\$#]\s*$/,
+    /\n[^\n]*❯\s*$/,
+    /\n[^\n]*➜\s*$/,
+    /\n[^\n]*▶\s*$/,
 ]
 
 @Injectable({ providedIn: 'root' })
@@ -150,17 +148,28 @@ export class SSHExtractorService {
         cleaned = cleaned.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
         cleaned = cleaned.replace(/\r\n/g, '\n')
         cleaned = cleaned.replace(/\r/g, '')
+        cleaned = cleaned.trim()
+
         const lines = cleaned.split('\n')
-        const filtered = lines.filter(line => {
-            const trimmed = line.trim()
-            if (!trimmed) return false
-            if (/^\$?\s*$/.test(trimmed)) return false
-            if (/^\S+@\S+:.+\$\s*$/.test(trimmed)) return false
-            if (/^\[.*\]\$\s*$/.test(trimmed)) return false
-            if (/^[❯➜▶]\s*$/.test(trimmed)) return false
-            return true
-        })
-        return filtered.join('\n').trim()
+        if (lines.length === 0) return cleaned
+
+        const lastLine = lines[lines.length - 1] ?? ''
+        const promptMatch = lastLine.match(/^(?:\(.*?\)\s*)?(\S+@\S+:.*?[\$#])\s*$/)
+        const prompt = promptMatch ? promptMatch[1] : ''
+
+        const firstLine = lines[0] ?? ''
+        const isCmdEcho = firstLine.trim() === command.trim()
+            || firstLine.trim().endsWith(command.trim())
+
+        if (prompt && isCmdEcho) {
+            lines[0] = `${prompt} ${command.trim()}`
+        }
+
+        if (prompt && lines.length >= 1) {
+            lines[lines.length - 1] = prompt
+        }
+
+        return lines.join('\n').trim()
     }
 
     abortCurrentExecution (): void {

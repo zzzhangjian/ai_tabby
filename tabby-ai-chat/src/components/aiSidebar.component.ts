@@ -2,7 +2,7 @@ import { Component, OnInit, OnDestroy, ElementRef, ChangeDetectorRef } from '@an
 import { Subscription } from 'rxjs'
 import { AIChatService } from '../services/aiChat.service'
 import { CommandApprovalService } from '../services/commandApproval.service'
-import { AIMessage } from '../api/interfaces'
+import { ChatSession, AIMessage } from '../api/interfaces'
 import { AppService } from 'tabby-core'
 import { SettingsTabComponent } from 'tabby-settings'
 import { Clipboard } from '@angular/cdk/clipboard'
@@ -17,6 +17,9 @@ export class AISidebarComponent implements OnInit, OnDestroy {
     loading = false
     userInput = ''
     errorMessage: string | null = null
+    showHistory = false
+    sessions: ChatSession[] = []
+    currentSessionId: string | null = null
 
     private subscriptions: Subscription[] = []
 
@@ -47,6 +50,20 @@ export class AISidebarComponent implements OnInit, OnDestroy {
 
         this.subscriptions.push(
             this.chatService.visible$.subscribe(() => {
+                this.cdr.detectChanges()
+            }),
+        )
+
+        this.subscriptions.push(
+            this.chatService.sessions$.subscribe(sessions => {
+                this.sessions = sessions
+                this.cdr.detectChanges()
+            }),
+        )
+
+        this.subscriptions.push(
+            this.chatService.currentSessionId$.subscribe(id => {
+                this.currentSessionId = id
                 this.cdr.detectChanges()
             }),
         )
@@ -103,8 +120,37 @@ export class AISidebarComponent implements OnInit, OnDestroy {
         this.chatService.hide()
     }
 
+    newSession (): void {
+        this.chatService.newSession()
+        this.showHistory = false
+    }
+
+    toggleHistory (): void {
+        this.showHistory = !this.showHistory
+    }
+
+    switchToSession (sessionId: string): void {
+        this.chatService.switchSession(sessionId)
+        this.showHistory = false
+    }
+
+    deleteSession (event: Event, sessionId: string): void {
+        event.stopPropagation()
+        this.chatService.deleteSession(sessionId)
+    }
+
+    clearHistory (): void {
+        this.chatService.clearCurrentSession()
+    }
+
     copyCommand (command: string): void {
         this.clipboard.copy(command)
+    }
+
+    copyOutput (output: string): void {
+        if (output) {
+            this.clipboard.copy(output)
+        }
     }
 
     openSettings (): void {
@@ -116,6 +162,21 @@ export class AISidebarComponent implements OnInit, OnDestroy {
             const tab = this.appService.openNewTabRaw({ type: SettingsTabComponent })
             setImmediate(() => { (tab as any).activeTab = 'ai-chat' })
         }
+    }
+
+    formatTime (isoString: string): string {
+        const date = new Date(isoString)
+        const now = new Date()
+        const diff = now.getTime() - date.getTime()
+        const minutes = Math.floor(diff / 60000)
+        const hours = Math.floor(diff / 3600000)
+        const days = Math.floor(diff / 86400000)
+
+        if (minutes < 1) return '刚刚'
+        if (minutes < 60) return `${minutes}分钟前`
+        if (hours < 24) return `${hours}小时前`
+        if (days < 7) return `${days}天前`
+        return `${date.getMonth() + 1}/${date.getDate()}`
     }
 
     getRiskLabel (level: string): string {

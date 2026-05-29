@@ -1,11 +1,12 @@
 import { Injectable } from '@angular/core'
 import { BehaviorSubject, Observable, firstValueFrom } from 'rxjs'
 import { AuditLogger } from '../api/auditLogger'
-import { AIMessage, GeneratedCommand, ExecutionResult, ServerContext } from '../api/interfaces'
+import { AIMessage, GeneratedCommand, ExecutionResult, ServerContext, ChatSession } from '../api/interfaces'
 import { AIAgentService } from './aiAgent.service'
 import { CommandApprovalService } from './commandApproval.service'
 import { SSHExtractorService } from './sshExecutor.service'
 import { AuditService } from './audit.service'
+import { SessionStorageService } from './sessionStorage.service'
 import { BaseSession } from 'tabby-terminal'
 import { Logger, LogService } from 'tabby-core'
 import { uuid } from './uuid'
@@ -15,6 +16,8 @@ export class AIChatService {
     private messagesSubject = new BehaviorSubject<AIMessage[]>([])
     private loadingSubject = new BehaviorSubject<boolean>(false)
     private visibleSubject = new BehaviorSubject<boolean>(false)
+    private sessionsSubject = new BehaviorSubject<ChatSession[]>([])
+    private currentSessionIdSubject = new BehaviorSubject<string | null>(null)
     private activeTabId: string | null = null
     private activeSession: BaseSession | null = null
     private activeServerContext: ServerContext = {}
@@ -24,17 +27,22 @@ export class AIChatService {
     get messages$ (): Observable<AIMessage[]> { return this.messagesSubject.asObservable() }
     get loading$ (): Observable<boolean> { return this.loadingSubject.asObservable() }
     get visible$ (): Observable<boolean> { return this.visibleSubject.asObservable() }
+    get sessions$ (): Observable<ChatSession[]> { return this.sessionsSubject.asObservable() }
+    get currentSessionId$ (): Observable<string | null> { return this.currentSessionIdSubject.asObservable() }
     get isVisible (): boolean { return this.visibleSubject.value }
+    get currentSessionId (): string | null { return this.currentSessionIdSubject.value }
 
     constructor (
         private aiAgent: AIAgentService,
         private approvalService: CommandApprovalService,
         private sshExecutor: SSHExtractorService,
         private auditService: AuditService,
+        private sessionStorage: SessionStorageService,
         logService: LogService,
     ) {
         this.logger = logService.create('ai-chat')
         this.ensureAuditLogger(logService)
+        this.loadSessions()
     }
 
     private ensureAuditLogger (logService: LogService): void {
@@ -48,6 +56,11 @@ export class AIChatService {
                 logService,
             )
         }
+    }
+
+    private loadSessions (): void {
+        const sessions = this.sessionStorage.loadSessions()
+        this.sessionsSubject.next(sessions)
     }
 
     attachToTab (tabId: string, session: BaseSession, serverContext: ServerContext): void {
@@ -83,8 +96,52 @@ export class AIChatService {
         this.visibleSubject.next(false)
     }
 
+    newSession (): void {
+        this.saveCurrentSession()
+        const session = this.sessionStorage.createSession(undefined, this.activeServerContext)
+        this.currentSessionIdSubject.next(session.id)
+        this.messagesSubject.next([])
+        this.approvalService.reset()
+        this.sessionsSubject.next(this.sessionStorage.getAllSessions())
+    }
+
+    switchSession (sessionId: string): void {
+        this.saveCurrentSession()
+        const session = this.sessionStorage.getSession(sessionId)
+        if (!session) return
+        this.currentSessionIdSubject.next(sessionId)
+        this.sessionStorage.setCurrentSessionId(sessionId)
+        this.messagesSubject.next([...session.messages])
+        this.approvalService.reset()
+    }
+
+    deleteSession (sessionId: string): void {
+        this.sessionStorage.deleteSession(sessionId)
+        if (this.currentSessionIdSubject.value === sessionId) {
+            this.currentSessionIdSubject.next(null)
+            this.messagesSubject.next([])
+            this.approvalService.reset()
+        }
+        this.sessionsSubject.next(this.sessionStorage.getAllSessions())
+    }
+
+    private saveCurrentSession (): void {
+        const sid = this.currentSessionIdSubject.value
+        if (!sid) return
+        const messages = this.messagesSubject.value
+        if (messages.length === 0) return
+        this.sessionStorage.updateSessionMessages(sid, messages)
+        this.sessionsSubject.next(this.sessionStorage.getAllSessions())
+    }
+
     async sendMessage (content: string): Promise<void> {
         if (!content.trim()) return
+
+        if (!this.currentSessionIdSubject.value) {
+            const session = this.sessionStorage.createSession(content, this.activeServerContext)
+            this.currentSessionIdSubject.next(session.id)
+            this.sessionsSubject.next(this.sessionStorage.getAllSessions())
+        }
 
         const userMsg: AIMessage = {
             id: uuid(),
@@ -132,6 +189,7 @@ export class AIChatService {
             this.logger.error('AI chat error:', err)
         } finally {
             this.loadingSubject.next(false)
+            this.saveCurrentSession()
         }
     }
 
@@ -158,6 +216,7 @@ export class AIChatService {
                 duration: 0,
             }, false)
         }
+        this.saveCurrentSession()
     }
 
     async explainLastOutput (): Promise<void> {
@@ -187,6 +246,7 @@ export class AIChatService {
             this.logger.error('Explain output error:', err)
         } finally {
             this.loadingSubject.next(false)
+            this.saveCurrentSession()
         }
     }
 
@@ -202,6 +262,7 @@ export class AIChatService {
             }
             this.setExecutionResult(messageId, errorResult)
             this.approvalService.setError('没有活跃的 SSH 会话，请先连接到远程服务器')
+            this.saveCurrentSession()
             return
         }
 
@@ -216,6 +277,7 @@ export class AIChatService {
             }
             this.setExecutionResult(messageId, errorResult)
             this.approvalService.setError('SSH 会话已断开，请重新连接')
+            this.saveCurrentSession()
             return
         }
 
@@ -228,6 +290,7 @@ export class AIChatService {
             )
 
             this.setExecutionResult(messageId, result)
+            this.updateMessageStatus(messageId, result.exitCode === 0 ? 'completed' : 'error')
             this.approvalService.setCompleted()
             this.recordAudit(command, result, true)
 
@@ -241,10 +304,13 @@ export class AIChatService {
                 errorMessage: err.message,
             }
             this.setExecutionResult(messageId, errorResult)
+            this.updateMessageStatus(messageId, 'error')
             this.approvalService.setError(err.message || '执行失败')
             this.recordAudit(command, errorResult, true)
 
             this.logger.error(`Command execution failed: ${err.message}`)
+        } finally {
+            this.saveCurrentSession()
         }
     }
 
@@ -291,6 +357,15 @@ export class AIChatService {
     }
 
     clearMessages (): void {
+        this.messagesSubject.next([])
+        this.approvalService.reset()
+    }
+
+    clearCurrentSession (): void {
+        const sid = this.currentSessionIdSubject.value
+        if (sid) {
+            this.sessionStorage.updateSessionMessages(sid, [])
+        }
         this.messagesSubject.next([])
         this.approvalService.reset()
     }

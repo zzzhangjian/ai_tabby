@@ -7,6 +7,14 @@
         path(d='M2 12l10 5 10-5')
       span AI Chat
     .ai-sidebar-header-actions
+      button.btn-header((click)='newSession()', title='新建会话')
+        svg(width='14', height='14', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2', stroke-linecap='round', stroke-linejoin='round')
+          line(x1='12', y1='5', x2='12', y2='19')
+          line(x1='5', y1='12', x2='19', y2='12')
+      button.btn-header((click)='toggleHistory()', title='会话历史', [class.active]='showHistory')
+        svg(width='14', height='14', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2', stroke-linecap='round', stroke-linejoin='round')
+          circle(cx='12', cy='12', r='10')
+          polyline(points='12 6 12 12 16 14')
       button.btn-header((click)='openSettings()', title='配置')
         svg(width='14', height='14', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2', stroke-linecap='round', stroke-linejoin='round')
           circle(cx='12', cy='12', r='3')
@@ -19,6 +27,35 @@
         svg(width='14', height='14', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2', stroke-linecap='round', stroke-linejoin='round')
           line(x1='18', y1='6', x2='6', y2='18')
           line(x1='6', y1='6', x2='18', y2='18')
+
+  .ai-history-panel(*ngIf='showHistory')
+    .ai-history-panel-header
+      span 会话历史
+      button.btn-clear-history((click)='clearHistory()', *ngIf='sessions.length > 0', title='清空当前会话')
+        svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+          polyline(points='3 6 5 6 21 6')
+          path(d='M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2')
+    .ai-history-list(*ngIf='sessions.length > 0')
+      .ai-history-item(
+        *ngFor='let session of sessions',
+        [class.active]='session.id === currentSessionId',
+        (click)='switchToSession(session.id)'
+      )
+        .ai-history-item-info
+          .ai-history-item-title {{ session.title }}
+          .ai-history-item-meta
+            span {{ session.messages.length }} 条消息
+            span ·
+            span {{ formatTime(session.updatedAt) }}
+        button.btn-delete-session((click)='deleteSession($event, session.id)', title='删除')
+          svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+            line(x1='18', y1='6', x2='6', y2='18')
+            line(x1='6', y1='6', x2='18', y2='18')
+    .ai-history-empty(*ngIf='sessions.length === 0')
+      svg(width='32', height='32', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='1.5')
+        circle(cx='12', cy='12', r='10')
+        polyline(points='12 6 12 12 16 14')
+      p 暂无历史会话
 
   .ai-error-banner(*ngIf='errorMessage')
     svg(width='14', height='14', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
@@ -100,8 +137,13 @@
                   line(x1='15', y1='9', x2='9', y2='15')
                   line(x1='9', y1='9', x2='15', y2='15')
                 span 执行结果
-              .ai-execution-result-exitcode(*ngIf='msg.executionResult.exitCode !== null', [class.success]='msg.executionResult.exitCode === 0', [class.fail]='msg.executionResult.exitCode !== 0')
-                | 退出码: {{ msg.executionResult.exitCode }}
+              .ai-execution-result-actions
+                .ai-execution-result-exitcode(*ngIf='msg.executionResult.exitCode !== null', [class.success]='msg.executionResult.exitCode === 0', [class.fail]='msg.executionResult.exitCode !== 0')
+                  | 退出码: {{ msg.executionResult.exitCode }}
+                button.btn-copy-output((click)='copyOutput(msg.executionResult.stdout)', title='复制输出')
+                  svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+                    rect(x='9', y='9', width='13', height='13', rx='2', ry='2')
+                    path(d='M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1')
             .ai-execution-result-output(*ngIf='msg.executionResult.stdout') {{ msg.executionResult.stdout }}
             .ai-execution-result-output.stderr(*ngIf='msg.executionResult.stderr') {{ msg.executionResult.stderr }}
             .ai-execution-result-meta
