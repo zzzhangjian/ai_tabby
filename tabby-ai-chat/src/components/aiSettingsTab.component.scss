@@ -1,0 +1,100 @@
+.ai-settings {
+  padding: 20px;
+  max-width: 600px;
+
+  h3 {
+    font-size: 16px;
+    font-weight: 600;
+    margin: 0 0 16px;
+    color: var(--tabby-text-color);
+  }
+
+  .form-group {
+    margin-bottom: 16px;
+
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 500;
+      margin-bottom: 4px;
+      color: var(--tabby-text-muted, #6c7086);
+    }
+
+    input[type="text"],
+    input[type="password"],
+    select {
+      width: 100%;
+      padding: 8px 10px;
+      background: rgba(0, 0, 0, 0.15);
+      border: 1px solid var(--tabby-border-color, #45475a);
+      border-radius: 6px;
+      color: var(--tabby-text-color, #cdd6f4);
+      font-size: 13px;
+      outline: none;
+
+      &:focus {
+        border-color: #89b4fa;
+      }
+    }
+
+    select {
+      cursor: pointer;
+    }
+
+    .hint {
+      font-size: 11px;
+      color: var(--tabby-text-muted, #6c7086);
+      margin-top: 4px;
+    }
+  }
+
+  .connection-test {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 16px 0;
+
+    button {
+      padding: 6px 14px;
+      background: rgba(137, 180, 250, 0.2);
+      border: 1px solid rgba(137, 180, 250, 0.3);
+      border-radius: 6px;
+      color: #89b4fa;
+      font-size: 12px;
+      cursor: pointer;
+
+      &:hover {
+        background: rgba(137, 180, 250, 0.3);
+      }
+
+      &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+    }
+
+    .status {
+      font-size: 12px;
+
+      &.success { color: #4caf50; }
+      &.failed { color: #f44336; }
+      &.testing { color: #ff9800; }
+    }
+  }
+
+  .save-btn {
+    padding: 8px 20px;
+    background: #89b4fa;
+    color: #1e1e2e;
+    border: none;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: opacity 0.15s;
+
+    &:hover {
+      opacity: 0.85;
+    }
+  }
+}

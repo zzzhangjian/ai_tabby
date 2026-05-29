@@ -27,6 +27,10 @@ export class GitBashShellProvider extends WindowsBaseShellProvider {
             return []
         }
 
+        if (!wnr) {
+            return []
+        }
+
         let gitBashPath = wnr.getRegistryValue(wnr.HK.LM, 'Software\\GitForWindows', 'InstallPath')
 
         if (!gitBashPath) {

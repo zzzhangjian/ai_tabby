@@ -1,0 +1,55 @@
+.ai-sidebar-root
+  .ai-sidebar-header
+    .ai-sidebar-header-title
+      span 🤖 AI Chat
+    .ai-sidebar-header-actions
+      button((click)='clearChat()') 清空
+
+  .ai-error-banner(*ngIf='errorMessage') {{ errorMessage }}
+
+  .ai-sidebar-messages(#messageContainer)
+    .ai-empty-state(*ngIf='messages.length === 0 && !loading')
+      p 输入自然语言描述你想执行的操作
+      p AI 将为你生成安全的命令
+
+    ng-container(*ngFor='let msg of messages')
+      .ai-message([class.user]='msg.role === "user"', [class.assistant]='msg.role === "assistant"', [class.system]='msg.role === "system"')
+        .ai-message-role {{ msg.role === 'user' ? '你' : msg.role === 'assistant' ? 'AI 助手' : '系统' }}
+        .ai-message-content {{ msg.content }}
+
+        .ai-command-card(*ngIf='msg.command', [style.border-left-color]='getRiskColor(msg.command.riskLevel)')
+          .ai-command-card-command {{ msg.command.command }}
+          .ai-command-card-risk
+            span([style.color]='getRiskColor(msg.command.riskLevel)') ⚠ {{ getRiskLabel(msg.command.riskLevel) }}
+            span  ({{ msg.command.riskLevel }})
+          .ai-command-card-status([style.color]='getStatusColor(msg.approvalStatus)') {{ getStatusLabel(msg.approvalStatus) }}
+
+        .ai-approval-buttons(*ngIf='msg.command && msg.approvalStatus === "pending"')
+          button.btn-approve((click)='approveCommand(msg.id)', [disabled]='loading') ✓ 执行
+          button.btn-reject((click)='rejectCommand(msg.id)') ✕ 拒绝
+
+        .ai-execution-result(*ngIf='msg.executionResult')
+          .ai-execution-result-header 执行结果
+          .ai-execution-result-output(*ngIf='msg.executionResult.stdout') {{ msg.executionResult.stdout }}
+          .ai-execution-result-output.stderr(*ngIf='msg.executionResult.stderr') {{ msg.executionResult.stderr }}
+          .ai-execution-result-meta
+            span 耗时: {{ msg.executionResult.duration }}ms
+            span(*ngIf='msg.executionResult.exitCode !== null')  | 退出码: {{ msg.executionResult.exitCode }}
+
+        .ai-approval-buttons(*ngIf='msg.executionResult')
+          button.btn-explain((click)='explainOutput()') 💡 解释输出
+
+    .ai-loading-indicator(*ngIf='loading')
+      .spinner
+      span AI 正在生成命令...
+
+  .ai-input-area
+    textarea(
+      [(ngModel)]='userInput',
+      (keydown)='handleKeyEnter($event)',
+      placeholder='输入你想执行的操作，例如：查看 8080 端口占用情况',
+      rows='2',
+      [disabled]='loading'
+    )
+    .ai-input-area-actions
+      button.btn-send((click)='sendMessage()', [disabled]='!userInput.trim() || loading') 发送

@@ -1,0 +1,26 @@
+{
+  "name": "tabby-ai-chat",
+  "version": "1.0.0",
+  "description": "AI-powered command generation, approval and audit for Tabby Terminal",
+  "keywords": [
+    "tabby-plugin"
+  ],
+  "main": "dist/index.js",
+  "typings": "typings/index.d.ts",
+  "scripts": {
+    "build": "webpack --progress --color",
+    "watch": "webpack --progress --color --watch"
+  },
+  "files": [
+    "dist",
+    "typings"
+  ],
+  "author": "Tabby AI Chat Developers",
+  "license": "MIT",
+  "dependencies": {
+    "openai": "^4.0.0"
+  },
+  "devDependencies": {
+    "ansi-colors": "^4.1.1"
+  }
+}

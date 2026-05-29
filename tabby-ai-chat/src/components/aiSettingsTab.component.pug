@@ -1,0 +1,84 @@
+.ai-settings
+  h3 AI Chat 设置
+
+  .form-group
+    label API Base URL
+    input(
+      type='text',
+      [(ngModel)]='config.store.aiChatPlugin.apiBaseURL',
+      (change)='saveConfig()',
+      placeholder='https://api.openai.com/v1'
+    )
+    .hint OpenAI 兼容 API 的 Base URL
+
+  .form-group
+    label API Key
+    input(
+      type='password',
+      [(ngModel)]='config.store.aiChatPlugin.apiKey',
+      (change)='saveConfig()',
+      placeholder='sk-...'
+    )
+    .hint 你的 API Key，仅保存在本地
+
+  .form-group
+    label 模型名称
+    input(
+      type='text',
+      [(ngModel)]='config.store.aiChatPlugin.model',
+      (change)='saveConfig()',
+      placeholder='gpt-4o'
+    )
+    .hint 支持 gpt-4o、gpt-4-turbo、deepseek-chat 等
+
+  .form-group
+    label 温度 (Temperature)
+    input(
+      type='text',
+      [(ngModel)]='config.store.aiChatPlugin.temperature',
+      (change)='saveConfig()',
+      placeholder='0.3'
+    )
+    .hint 控制输出随机性，0-2，越低越确定
+
+  .form-group
+    label 最大 Token 数
+    input(
+      type='text',
+      [(ngModel)]='config.store.aiChatPlugin.maxTokens',
+      (change)='saveConfig()',
+      placeholder='1024'
+    )
+    .hint 单次回复最大长度
+
+  .form-group
+    label 审计模式
+    select([(ngModel)]='config.store.aiChatPlugin.auditMode', (change)='saveConfig()')
+      option(value='local') 本地 (JSON)
+      option(value='remote') 远程 (REST API)
+    .hint MVP 阶段使用本地模式，未来可切换到远程审计
+
+  .form-group(*ngIf='config.store.aiChatPlugin.auditMode === "remote"')
+    label 远程审计 URL
+    input(
+      type='text',
+      [(ngModel)]='config.store.aiChatPlugin.remoteAuditURL',
+      (change)='saveConfig()',
+      placeholder='https://audit.company.com'
+    )
+
+  .connection-test
+    button(
+      (click)='testConnection()',
+      [disabled]='connectionStatus === "testing"'
+    )
+      span(*ngIf='connectionStatus !== "testing"') 🔍 测试连接
+      span(*ngIf='connectionStatus === "testing"') ⏳ 测试中...
+    span.status(
+      *ngIf='connectionStatus !== "unknown"',
+      [class.success]='connectionStatus === "success"',
+      [class.failed]='connectionStatus === "failed"',
+      [class.testing]='connectionStatus === "testing"'
+    ) {{ connectionMessage }}
+
+  button.save-btn((click)='saveConfig()') 保存设置
