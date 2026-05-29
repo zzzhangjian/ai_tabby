@@ -86,18 +86,38 @@
           .ai-message-content(*ngIf='msg.content') {{ msg.content }}
 
           .ai-command-card(*ngIf='msg.command', [attr.data-risk]='msg.command.riskLevel')
-            .ai-command-card-title
-              svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
-                polyline(points='4 17 10 11 4 5')
-                line(x1='12', y1='19', x2='20', y2='19')
-              span 建议命令
-            .ai-command-card-body
-              .ai-command-card-command
-                span.ai-command-text {{ msg.command.command }}
+            .ai-command-card-header
+              .ai-command-card-title
+                svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+                  polyline(points='4 17 10 11 4 5')
+                  line(x1='12', y1='19', x2='20', y2='19')
+                span 建议命令
+              .ai-command-card-actions
+                button.btn-explain-command((click)='toggleCommandUsage(msg)', title='命令说明与示例')
+                  svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+                    circle(cx='12', cy='12', r='10')
+                    path(d='M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3')
+                    line(x1='12', y1='17', x2='12.01', y2='17')
                 button.btn-copy((click)='copyCommand(msg.command.command)', title='复制命令')
                   svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
                     rect(x='9', y='9', width='13', height='13', rx='2', ry='2')
                     path(d='M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1')
+            .ai-command-card-body
+              .ai-command-card-command
+                span.ai-command-text {{ msg.command.command }}
+              .ai-command-card-explanation(*ngIf='msg.command.explanation && expandedCommands.has(msg.id)')
+                .ai-command-card-explanation-title
+                  svg(width='10', height='10', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+                    path(d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z')
+                  span 说明
+                .ai-command-card-explanation-text {{ msg.command.explanation }}
+              .ai-command-card-examples(*ngIf='msg.command.usageExamples && expandedCommands.has(msg.id)')
+                .ai-command-card-examples-title
+                  svg(width='10', height='10', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+                    polyline(points='4 17 10 11 4 5')
+                    line(x1='12', y1='19', x2='20', y2='19')
+                  span 示例
+                .ai-command-card-examples-text {{ msg.command.usageExamples }}
             .ai-command-card-security
               .ai-security-item.ai-risk-badge([attr.data-risk]='msg.command.riskLevel')
                 svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')

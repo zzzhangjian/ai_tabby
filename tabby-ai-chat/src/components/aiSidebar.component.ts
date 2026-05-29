@@ -20,6 +20,7 @@ export class AISidebarComponent implements OnInit, OnDestroy {
     showHistory = false
     sessions: ChatSession[] = []
     currentSessionId: string | null = null
+    expandedCommands: Set<string> = new Set()
 
     private subscriptions: Subscription[] = []
 
@@ -110,6 +111,15 @@ export class AISidebarComponent implements OnInit, OnDestroy {
 
     explainOutput (): void {
         this.chatService.explainLastOutput()
+    }
+
+    toggleCommandUsage (msg: AIMessage): void {
+        const id = msg.id
+        if (this.expandedCommands.has(id)) {
+            this.expandedCommands.delete(id)
+        } else {
+            this.expandedCommands.add(id)
+        }
     }
 
     clearChat (): void {

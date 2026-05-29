@@ -14,6 +14,7 @@ You MUST respond with ONLY a valid JSON object and nothing else. The JSON object
 {
   "command": "<the shell command to execute>",
   "explanation": "<brief explanation in Chinese of what this command does>",
+  "usageExamples": "<2-3 common usage examples in Chinese, one per line, separated by \\n>",
   "riskLevel": "L1" | "L2" | "L3",
   "needApproval": true | false
 }
@@ -29,10 +30,11 @@ You MUST respond with ONLY a valid JSON object and nothing else. The JSON object
 3. If the user's request is ambiguous, choose the most likely safe interpretation
 4. For L3 commands, always set needApproval to true
 5. The explanation should be concise, practical, and in Chinese
-6. Do NOT include any markdown code blocks, only the raw JSON
-7. Never generate commands that could brick the system (mkfs on mounted partitions, etc.)
+6. The usageExamples should show 2-3 common real-world usage scenarios with the actual command and flags
+7. Do NOT include any markdown code blocks, only the raw JSON
+8. Never generate commands that could brick the system (mkfs on mounted partitions, etc.)
 
-## Server Context (provided when available)
+## Server Context ( provided when available)
 - Host: the target server hostname
 - User: the current SSH user
 - CWD: current working directory on the server`
@@ -156,6 +158,7 @@ export class AIAgentService {
             return {
                 command: String(parsed.command ?? '').trim(),
                 explanation: String(parsed.explanation ?? ''),
+                usageExamples: String(parsed.usageExamples ?? ''),
                 riskLevel: this.normalizeRiskLevel(parsed.riskLevel),
                 needApproval: Boolean(parsed.needApproval ?? true),
             }
@@ -164,6 +167,7 @@ export class AIAgentService {
             return {
                 command: this.extractCommandFallback(rawContent),
                 explanation: rawContent,
+                usageExamples: '',
                 riskLevel: 'L2',
                 needApproval: true,
             }
@@ -227,6 +231,41 @@ ${stderr || '(无错误)'}
             catchError(err => {
                 this.logger.error('AI explain error:', err)
                 return throwError(() => new Error(`输出解释失败: ${err.message || err}`))
+            }),
+        )
+    }
+
+    explainCommand (command: string): Observable<string> {
+        this.refreshClient()
+        if (!this.client) {
+            return throwError(() => new Error('AI API 未配置'))
+        }
+
+        const cfg = this.getPluginConfig()
+
+        const prompt = `请用简洁的中文解释以下命令，并给出常用参数和使用示例：
+
+命令: ${command}
+
+请按以下格式回答:
+1. **命令说明**：简要说明该命令的作用
+2. **常用参数**：列出 3-5 个常用参数及其含义
+3. **使用示例**：给出 2-3 个常见使用场景的示例命令`
+
+        return from(this.client.chat.completions.create({
+            model: cfg.model,
+            messages: [
+                { role: 'user', content: prompt },
+            ],
+            max_tokens: cfg.maxTokens,
+            temperature: 0.3,
+        })).pipe(
+            map(response => {
+                return response.choices[0]?.message?.content?.trim() ?? '无法解释命令'
+            }),
+            catchError(err => {
+                this.logger.error('AI explain command error:', err)
+                return throwError(() => new Error(`命令解释失败: ${err.message || err}`))
             }),
         )
     }

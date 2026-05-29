@@ -17,6 +17,7 @@ export interface AIMessage {
 export interface GeneratedCommand {
     command: string
     explanation: string
+    usageExamples: string
     riskLevel: RiskLevel
     needApproval: boolean
 }

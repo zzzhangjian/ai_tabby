@@ -250,6 +250,29 @@ export class AIChatService {
         }
     }
 
+    async explainCommand (command: string): Promise<void> {
+        this.loadingSubject.next(true)
+
+        try {
+            const explanation = await firstValueFrom(
+                this.aiAgent.explainCommand(command)
+            )
+
+            const explainMsg: AIMessage = {
+                id: uuid(),
+                role: 'assistant',
+                content: explanation,
+                timestamp: new Date().toISOString(),
+            }
+            this.addMessage(explainMsg)
+        } catch (err: any) {
+            this.logger.error('Explain command error:', err)
+        } finally {
+            this.loadingSubject.next(false)
+            this.saveCurrentSession()
+        }
+    }
+
     private async executeApprovedCommand (command: GeneratedCommand, messageId: string): Promise<void> {
         if (!this.activeSession) {
             this.updateMessageStatus(messageId, 'error')
@@ -314,7 +337,7 @@ export class AIChatService {
         }
     }
 
-    private addMessage (message: AIMessage): void {
+    addMessage (message: AIMessage): void {
         const current = this.messagesSubject.value
         this.messagesSubject.next([...current, message])
     }
