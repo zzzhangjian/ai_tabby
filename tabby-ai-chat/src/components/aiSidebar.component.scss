@@ -1,12 +1,12 @@
 .ai-sidebar-root {
-  width: 380px;
+  width: 100%;
   height: 100%;
   display: flex;
   flex-direction: column;
   background: var(--tabby-body-bg, #1e1e2e);
-  border-left: 1px solid var(--tabby-border-color, #313244);
   font-size: 13px;
   color: var(--tabby-text-color, #cdd6f4);
+  overflow: hidden;
 }
 
 .ai-sidebar-header {
@@ -28,7 +28,7 @@
 
   &-actions {
     display: flex;
-    gap: 4px;
+    gap: 2px;
 
     button {
       background: none;
@@ -38,10 +38,21 @@
       padding: 4px;
       border-radius: 4px;
       font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      transition: all 0.15s;
 
       &:hover {
         background: var(--tabby-hover-bg, #313244);
         color: var(--tabby-text-color, #cdd6f4);
+      }
+
+      &.btn-close:hover {
+        background: rgba(243, 139, 168, 0.2);
+        color: #f38ba8;
       }
     }
   }
@@ -50,6 +61,7 @@
 .ai-sidebar-messages {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 8px 12px;
   display: flex;
   flex-direction: column;
@@ -60,8 +72,17 @@
   }
 
   &::-webkit-scrollbar-thumb {
-    background: var(--tabby-border-color, #313244);
+    background: transparent;
     border-radius: 3px;
+    transition: background 0.2s;
+  }
+
+  &:hover::-webkit-scrollbar-thumb {
+    background: var(--tabby-border-color, #313244);
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
   }
 }
 
@@ -145,6 +166,24 @@
   border-radius: 6px;
   max-height: 200px;
   overflow-y: auto;
+
+  &::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: transparent;
+    border-radius: 2px;
+    transition: background 0.2s;
+  }
+
+  &:hover::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.2);
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
 
   &-header {
     font-size: 11px;

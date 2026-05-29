@@ -3,6 +3,8 @@ import { Subscription } from 'rxjs'
 import { AIChatService } from '../services/aiChat.service'
 import { CommandApprovalService } from '../services/commandApproval.service'
 import { AIMessage } from '../api/interfaces'
+import { AppService } from 'tabby-core'
+import { SettingsTabComponent } from 'tabby-settings'
 
 @Component({
     selector: 'ai-sidebar',
@@ -20,6 +22,7 @@ export class AISidebarComponent implements OnInit, OnDestroy {
     constructor (
         public chatService: AIChatService,
         public approvalService: CommandApprovalService,
+        private appService: AppService,
         private cdr: ChangeDetectorRef,
         private el: ElementRef,
     ) {}
@@ -41,12 +44,7 @@ export class AISidebarComponent implements OnInit, OnDestroy {
         )
 
         this.subscriptions.push(
-            this.chatService.visible$.subscribe(visible => {
-                const el = this.el.nativeElement as HTMLElement
-                el.style.display = visible ? 'flex' : 'none'
-                if (visible) {
-                    setTimeout(() => this.scrollToBottom(), 100)
-                }
+            this.chatService.visible$.subscribe(() => {
                 this.cdr.detectChanges()
             }),
         )
@@ -97,6 +95,21 @@ export class AISidebarComponent implements OnInit, OnDestroy {
 
     clearChat (): void {
         this.chatService.clearMessages()
+    }
+
+    closeSidebar (): void {
+        this.chatService.hide()
+    }
+
+    openSettings (): void {
+        const settingsTab = this.appService.tabs.find(tab => tab instanceof SettingsTabComponent)
+        if (settingsTab) {
+            (settingsTab as any).activeTab = 'ai-chat'
+            this.appService.selectTab(settingsTab)
+        } else {
+            const tab = this.appService.openNewTabRaw({ type: SettingsTabComponent })
+            setImmediate(() => { (tab as any).activeTab = 'ai-chat' })
+        }
     }
 
     getRiskLabel (level: string): string {
