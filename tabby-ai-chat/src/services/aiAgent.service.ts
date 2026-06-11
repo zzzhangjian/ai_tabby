@@ -1,23 +1,35 @@
 import { Injectable } from '@angular/core'
 import { OpenAI } from 'openai'
-import { Observable, from, of, throwError } from 'rxjs'
+import { Observable, from, of, throwError, Subject } from 'rxjs'
 import { catchError, map } from 'rxjs/operators'
 import { ConfigService, Logger, LogService } from 'tabby-core'
-import { GeneratedCommand, AIPluginConfig, DEFAULT_AI_CONFIG } from '../api/interfaces'
+import { AIPluginConfig, DEFAULT_AI_CONFIG, CommandStep } from '../api/interfaces'
 
 const SYSTEM_PROMPT = `You are a Linux/Unix command-line assistant integrated into Tabby Terminal.
-Your job is to convert the user's natural language request into a safe, executable shell command.
+Your job is to convert the user's natural language request into safe, executable shell commands.
 
 ## Output Format
 You MUST respond with ONLY a valid JSON object and nothing else. The JSON object must follow this exact schema:
 
 {
-  "command": "<the shell command to execute>",
-  "explanation": "<brief explanation in Chinese of what this command does>",
-  "usageExamples": "<2-3 common usage examples in Chinese, one per line, separated by \\n>",
-  "riskLevel": "L1" | "L2" | "L3",
-  "needApproval": true | false
+  "explanation": "<brief overall explanation in Chinese of what the task accomplishes>",
+  "steps": [
+    {
+      "command": "<the shell command to execute>",
+      "explanation": "<brief explanation in Chinese of what this step does>",
+      "riskLevel": "L1" | "L2" | "L3",
+      "needApproval": true | false
+    }
+  ]
 }
+
+## Step Decomposition Rules
+1. Break complex tasks into sequential steps. For example, "deploy a new service" should become: backup old files → deploy new package → check startup logs
+2. Each step should be a single, atomic command that can be independently verified
+3. Steps should be ordered by execution sequence, with verification steps after critical operations
+4. For simple requests that only need one command, output a single step
+5. Always include a verification/check step after destructive or risky operations (e.g., check logs after restart, verify file exists after copy)
+6. Maximum 5 steps. If more are needed, combine related operations
 
 ## Risk Level Definitions
 - **L1 (Low Risk)**: Reading/querying operations. No modifications. Examples: ls, cat, grep, ps, df, whoami, echo, pwd
@@ -30,9 +42,8 @@ You MUST respond with ONLY a valid JSON object and nothing else. The JSON object
 3. If the user's request is ambiguous, choose the most likely safe interpretation
 4. For L3 commands, always set needApproval to true
 5. The explanation should be concise, practical, and in Chinese
-6. The usageExamples should show 2-3 common real-world usage scenarios with the actual command and flags
-7. Do NOT include any markdown code blocks, only the raw JSON
-8. Never generate commands that could brick the system (mkfs on mounted partitions, etc.)
+6. Do NOT include any markdown code blocks, only the raw JSON
+7. Never generate commands that could brick the system (mkfs on mounted partitions, etc.)
 
 ## Server Context ( provided when available)
 - Host: the target server hostname
@@ -102,7 +113,7 @@ export class AIAgentService {
     generateCommand (
         userMessage: string,
         serverContext?: { host?: string; user?: string; cwd?: string },
-    ): Observable<GeneratedCommand> {
+    ): Observable<{ explanation: string; steps: CommandStep[] }> {
         this.refreshClient()
         if (!this.client) {
             return throwError(() => new Error('AI API 未配置，请在设置中填写 API Key 和 Base URL'))
@@ -145,7 +156,7 @@ export class AIAgentService {
         )
     }
 
-    private parseCommandResponse (rawContent: string): GeneratedCommand {
+    private parseCommandResponse (rawContent: string): { explanation: string; steps: CommandStep[] } {
         let jsonStr = rawContent
 
         const jsonMatch = rawContent.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/)
@@ -155,21 +166,55 @@ export class AIAgentService {
 
         try {
             const parsed = JSON.parse(jsonStr)
-            return {
-                command: String(parsed.command ?? '').trim(),
-                explanation: String(parsed.explanation ?? ''),
-                usageExamples: String(parsed.usageExamples ?? ''),
-                riskLevel: this.normalizeRiskLevel(parsed.riskLevel),
-                needApproval: Boolean(parsed.needApproval ?? true),
+
+            // 新格式：包含 steps 数组
+            if (parsed.steps && Array.isArray(parsed.steps) && parsed.steps.length > 0) {
+                const steps: CommandStep[] = parsed.steps.map((step: any, index: number) => ({
+                    stepIndex: index,
+                    command: String(step.command ?? '').trim(),
+                    explanation: String(step.explanation ?? ''),
+                    riskLevel: this.normalizeRiskLevel(step.riskLevel),
+                    needApproval: Boolean(step.needApproval ?? true),
+                    status: 'pending' as const,
+                    executionResult: null,
+                }))
+                return {
+                    explanation: String(parsed.explanation ?? ''),
+                    steps,
+                }
             }
+
+            // 兼容旧格式：单命令
+            if (parsed.command) {
+                return {
+                    explanation: String(parsed.explanation ?? ''),
+                    steps: [{
+                        stepIndex: 0,
+                        command: String(parsed.command).trim(),
+                        explanation: String(parsed.explanation ?? ''),
+                        riskLevel: this.normalizeRiskLevel(parsed.riskLevel),
+                        needApproval: Boolean(parsed.needApproval ?? true),
+                        status: 'pending' as const,
+                        executionResult: null,
+                    }],
+                }
+            }
+
+            return { explanation: rawContent, steps: [] }
         } catch {
             this.logger.warn('Failed to parse AI JSON response, falling back to raw extraction')
+            const fallbackCmd = this.extractCommandFallback(rawContent)
             return {
-                command: this.extractCommandFallback(rawContent),
                 explanation: rawContent,
-                usageExamples: '',
-                riskLevel: 'L2',
-                needApproval: true,
+                steps: fallbackCmd ? [{
+                    stepIndex: 0,
+                    command: fallbackCmd,
+                    explanation: rawContent,
+                    riskLevel: 'L2',
+                    needApproval: true,
+                    status: 'pending' as const,
+                    executionResult: null,
+                }] : [],
             }
         }
     }
@@ -268,6 +313,92 @@ ${stderr || '(无错误)'}
                 return throwError(() => new Error(`命令解释失败: ${err.message || err}`))
             }),
         )
+    }
+
+    streamChat (
+        messages: Array<{ role: string; content: string }>,
+        options?: { max_tokens?: number; temperature?: number },
+    ): Observable<string> {
+        this.refreshClient()
+        if (!this.client) {
+            return throwError(() => new Error('AI API 未配置'))
+        }
+
+        const cfg = this.getPluginConfig()
+        const subject = new Subject<string>()
+
+        this.client.chat.completions.create({
+            model: cfg.model,
+            messages: messages as any,
+            max_tokens: options?.max_tokens ?? cfg.maxTokens,
+            temperature: options?.temperature ?? cfg.temperature,
+            stream: true,
+        }).then(async stream => {
+            for await (const chunk of stream) {
+                const delta = chunk.choices[0]?.delta?.content
+                if (delta) {
+                    subject.next(delta)
+                }
+            }
+            subject.complete()
+        }).catch(err => {
+            this.logger.error('AI stream error:', err)
+            subject.error(new Error(`AI 流式调用失败: ${err.message || err}`))
+        })
+
+        return subject.asObservable()
+    }
+
+    generateCommandStream (
+        userMessage: string,
+        serverContext?: { host?: string; user?: string; cwd?: string },
+    ): Observable<string> {
+        this.refreshClient()
+        if (!this.client) {
+            return throwError(() => new Error('AI API 未配置，请在设置中填写 API Key 和 Base URL'))
+        }
+
+        let contextStr = ''
+        if (serverContext) {
+            const parts: string[] = []
+            if (serverContext.host) parts.push(`Host: ${serverContext.host}`)
+            if (serverContext.user) parts.push(`User: ${serverContext.user}`)
+            if (serverContext.cwd) parts.push(`CWD: ${serverContext.cwd}`)
+            if (parts.length > 0) {
+                contextStr = `\nServer Context:\n${parts.join('\n')}`
+            }
+        }
+
+        const fullPrompt = `${userMessage}${contextStr}`
+
+        return this.streamChat([
+            { role: 'system', content: SYSTEM_PROMPT },
+            { role: 'user', content: fullPrompt },
+        ])
+    }
+
+    explainOutputStream (command: string, stdout: string, stderr: string): Observable<string> {
+        this.refreshClient()
+        if (!this.client) {
+            return throwError(() => new Error('AI API 未配置'))
+        }
+
+        const prompt = `请用简洁的中文解释以下命令的执行结果：
+
+命令: ${command}
+
+标准输出:
+${stdout || '(无输出)'}
+
+标准错误:
+${stderr || '(无错误)'}
+
+请说明:
+1. 命令是否执行成功
+2. 输出结果的含义
+3. 如果有错误，解释错误原因和建议`
+
+        return this.streamChat([{ role: 'user', content: prompt }], { temperature: 0.3 })
     }
 
     validateConnection (): Observable<boolean> {

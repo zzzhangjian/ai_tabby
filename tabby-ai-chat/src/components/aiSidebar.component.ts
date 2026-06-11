@@ -2,7 +2,7 @@ import { Component, OnInit, OnDestroy, ElementRef, ChangeDetectorRef } from '@an
 import { Subscription } from 'rxjs'
 import { AIChatService } from '../services/aiChat.service'
 import { CommandApprovalService } from '../services/commandApproval.service'
-import { ChatSession, AIMessage } from '../api/interfaces'
+import { ChatSession, AIMessage, CommandStep } from '../api/interfaces'
 import { AppService } from 'tabby-core'
 import { SettingsTabComponent } from 'tabby-settings'
 import { Clipboard } from '@angular/cdk/clipboard'
@@ -20,7 +20,9 @@ export class AISidebarComponent implements OnInit, OnDestroy {
     showHistory = false
     sessions: ChatSession[] = []
     currentSessionId: string | null = null
-    expandedCommands: Set<string> = new Set()
+    expandedThinking: Set<string> = new Set()
+    collapsedCommands: Set<string> = new Set()
+    collapsedExecution: Set<string> = new Set()
 
     private subscriptions: Subscription[] = []
 
@@ -115,11 +117,37 @@ export class AISidebarComponent implements OnInit, OnDestroy {
 
     toggleCommandUsage (msg: AIMessage): void {
         const id = msg.id
-        if (this.expandedCommands.has(id)) {
-            this.expandedCommands.delete(id)
+        if (this.collapsedCommands.has(id)) {
+            this.collapsedCommands.delete(id)
         } else {
-            this.expandedCommands.add(id)
+            this.collapsedCommands.add(id)
         }
+    }
+
+    toggleThinking (msg: AIMessage): void {
+        const id = msg.id
+        if (this.expandedThinking.has(id)) {
+            this.expandedThinking.delete(id)
+        } else {
+            this.expandedThinking.add(id)
+        }
+    }
+
+    toggleExecution (msg: AIMessage): void {
+        const id = msg.id
+        if (this.collapsedExecution.has(id)) {
+            this.collapsedExecution.delete(id)
+        } else {
+            this.collapsedExecution.add(id)
+        }
+    }
+
+    isStreaming (msg: AIMessage): boolean {
+        return this.loading && !!msg.thinking && !msg.command && !msg.content
+    }
+
+    stopStreaming (): void {
+        this.chatService.stopStreaming()
     }
 
     clearChat (): void {
@@ -218,6 +246,25 @@ export class AISidebarComponent implements OnInit, OnDestroy {
             case 'completed': return '#4caf50'
             case 'error': return '#f44336'
             default: return '#9e9e9e'
+        }
+    }
+
+    getMaxRiskLevel (steps: CommandStep[]): string {
+        if (!steps?.length) return 'L1'
+        const levels = steps.map(s => s.riskLevel)
+        if (levels.includes('L3')) return 'L3'
+        if (levels.includes('L2')) return 'L2'
+        return 'L1'
+    }
+
+    getStepStatusLabel (status: string): string {
+        switch (status) {
+            case 'pending': return '待执行'
+            case 'executing': return '执行中...'
+            case 'completed': return '已完成'
+            case 'error': return '失败'
+            case 'skipped': return '已跳过'
+            default: return ''
         }
     }
 

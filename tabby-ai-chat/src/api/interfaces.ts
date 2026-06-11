@@ -4,11 +4,25 @@ export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'executing' |
 
 export type MessageRole = 'user' | 'assistant' | 'system'
 
+export type StepStatus = 'pending' | 'executing' | 'completed' | 'error' | 'skipped'
+
+export interface CommandStep {
+    stepIndex: number
+    command: string
+    explanation: string
+    riskLevel: RiskLevel
+    needApproval: boolean
+    status: StepStatus
+    executionResult?: ExecutionResult | null
+}
+
 export interface AIMessage {
     id: string
     role: MessageRole
     content: string
+    thinking?: string | null
     command?: GeneratedCommand | null
+    commands?: CommandStep[] | null
     approvalStatus?: ApprovalStatus | null
     executionResult?: ExecutionResult | null
     timestamp: string

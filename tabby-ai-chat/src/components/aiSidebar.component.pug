@@ -83,99 +83,78 @@
             path(d='M2 17l10 5 10-5')
             path(d='M2 12l10 5 10-5')
         .ai-message-body
-          .ai-message-content(*ngIf='msg.content') {{ msg.content }}
+          .ai-message-content(*ngIf='msg.content && !msg.commands?.length') {{ msg.content }}
 
-          .ai-command-card(*ngIf='msg.command', [attr.data-risk]='msg.command.riskLevel')
-            .ai-command-card-header
-              .ai-command-card-title
-                svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+          .ai-collapsible-section.ai-thinking-section(*ngIf='msg.thinking', [class.collapsed]='!expandedThinking.has(msg.id)')
+            .ai-collapsible-header((click)='toggleThinking(msg)')
+              .ai-collapsible-header-left
+                svg.ai-collapsible-icon.ai-thinking-icon(*ngIf='isStreaming(msg)', width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+                  path(d='M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2z')
+                  path(d='M12 16v-4')
+                  path(d='M12 8h.01')
+                svg.ai-collapsible-icon.ai-thinking-done-icon(*ngIf='!isStreaming(msg)', width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+                  path(d='M22 11.08V12a10 10 0 1 1-5.93-9.14')
+                  polyline(points='22 4 12 14.01 9 11.01')
+                span.ai-collapsible-label(*ngIf='isStreaming(msg)') 思考中...
+                span.ai-collapsible-label(*ngIf='!isStreaming(msg)') 思考过程
+                span.ai-thinking-cursor(*ngIf='isStreaming(msg) && !expandedThinking.has(msg.id)')
+                  | ▌
+              svg.ai-collapsible-chevron(width='10', height='10', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+                polyline([class.rotated]='expandedThinking.has(msg.id)', points='6 9 12 15 18 9')
+            .ai-collapsible-body {{ msg.thinking }}
+
+          .ai-collapsible-section.ai-command-section(*ngIf='msg.commands?.length', [class.collapsed]='collapsedCommands.has(msg.id)', [attr.data-risk]='getMaxRiskLevel(msg.commands)')
+            .ai-collapsible-header((click)='toggleCommandUsage(msg)')
+              .ai-collapsible-header-left
+                svg.ai-collapsible-icon(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
                   polyline(points='4 17 10 11 4 5')
                   line(x1='12', y1='19', x2='20', y2='19')
-                span 建议命令
-              .ai-command-card-actions
-                button.btn-explain-command((click)='toggleCommandUsage(msg)', title='命令说明与示例')
-                  svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
-                    circle(cx='12', cy='12', r='10')
-                    path(d='M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3')
-                    line(x1='12', y1='17', x2='12.01', y2='17')
-                button.btn-copy((click)='copyCommand(msg.command.command)', title='复制命令')
-                  svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
-                    rect(x='9', y='9', width='13', height='13', rx='2', ry='2')
-                    path(d='M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1')
-            .ai-command-card-body
-              .ai-command-card-command
-                span.ai-command-text {{ msg.command.command }}
-              .ai-command-card-explanation(*ngIf='msg.command.explanation && expandedCommands.has(msg.id)')
-                .ai-command-card-explanation-title
+                span.ai-collapsible-label 建议命令
+                span.ai-command-summary {{ msg.commands.length }} 个步骤
+              .ai-collapsible-header-right
+                .ai-risk-badge([attr.data-risk]='getMaxRiskLevel(msg.commands)')
                   svg(width='10', height='10', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
                     path(d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z')
-                  span 说明
-                .ai-command-card-explanation-text {{ msg.command.explanation }}
-              .ai-command-card-examples(*ngIf='msg.command.usageExamples && expandedCommands.has(msg.id)')
-                .ai-command-card-examples-title
-                  svg(width='10', height='10', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
-                    polyline(points='4 17 10 11 4 5')
-                    line(x1='12', y1='19', x2='20', y2='19')
-                  span 示例
-                .ai-command-card-examples-text {{ msg.command.usageExamples }}
-            .ai-command-card-security
-              .ai-security-item.ai-risk-badge([attr.data-risk]='msg.command.riskLevel')
-                svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
-                  path(d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z')
-                span {{ getRiskLabel(msg.command.riskLevel) }}
-              .ai-security-item(*ngIf='msg.command.needApproval')
-                svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
-                  path(d='M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z')
-                  line(x1='12', y1='9', x2='12', y2='13')
-                  line(x1='12', y1='17', x2='12.01', y2='17')
-                span 需审批
-              .ai-security-item(*ngIf='!msg.command.needApproval')
-                svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
-                  polyline(points='20 6 9 17 4 12')
-                span 自动执行
-              .ai-command-card-status-badge([attr.data-status]='msg.approvalStatus') {{ getStatusLabel(msg.approvalStatus) }}
+                  span {{ getRiskLabel(getMaxRiskLevel(msg.commands)) }}
+                svg.ai-collapsible-chevron(width='10', height='10', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+                  polyline([class.rotated]='!collapsedCommands.has(msg.id)', points='6 9 12 15 18 9')
+            .ai-collapsible-body
+              .ai-steps-list
+                .ai-step-item(*ngFor='let step of msg.commands; let i = index', [attr.data-status]='step.status', [attr.data-risk]='step.riskLevel')
+                  .ai-step-header
+                    .ai-step-number {{ i + 1 }}
+                    .ai-step-command {{ step.command }}
+                    .ai-step-actions
+                      button.btn-icon((click)='copyCommand(step.command); $event.stopPropagation()', title='复制命令')
+                        svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+                          rect(x='9', y='9', width='13', height='13', rx='2', ry='2')
+                          path(d='M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1')
+                  .ai-step-explanation {{ step.explanation }}
+                  .ai-step-meta
+                    .ai-risk-badge([attr.data-risk]='step.riskLevel')
+                      svg(width='10', height='10', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
+                        path(d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z')
+                      span {{ getRiskLabel(step.riskLevel) }}
+                    .ai-step-status-badge([attr.data-status]='step.status') {{ getStepStatusLabel(step.status) }}
+                  .ai-step-execution(*ngIf='step.executionResult')
+                    .ai-step-output(*ngIf='step.executionResult.stdout') {{ step.executionResult.stdout }}
+                    .ai-step-output.stderr(*ngIf='step.executionResult.stderr') {{ step.executionResult.stderr }}
+                    .ai-step-exec-meta
+                      span 退出码: {{ step.executionResult.exitCode }}
+                      span ·
+                      span 耗时: {{ step.executionResult.duration }}ms
+                  .ai-step-connector(*ngIf='i < msg.commands.length - 1')
 
-            .ai-approval-buttons(*ngIf='msg.command && msg.approvalStatus === "pending"')
+            .ai-approval-buttons(*ngIf='msg.approvalStatus === "pending"')
               button.btn-approve((click)='approveCommand(msg.id)', [disabled]='loading')
                 svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
                   polyline(points='20 6 9 17 4 12')
-                span 执行
+                span 全部执行
               button.btn-reject((click)='rejectCommand(msg.id)')
                 svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
                   line(x1='18', y1='6', x2='6', y2='18')
                   line(x1='6', y1='6', x2='18', y2='18')
                 span 拒绝
-
-          .ai-execution-result(*ngIf='msg.executionResult', [attr.data-exit]='msg.executionResult.exitCode')
-            .ai-execution-result-header
-              .ai-execution-result-title
-                svg(*ngIf='msg.executionResult.exitCode === 0', width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
-                  path(d='M22 11.08V12a10 10 0 1 1-5.93-9.14')
-                  polyline(points='22 4 12 14.01 9 11.01')
-                svg(*ngIf='msg.executionResult.exitCode !== 0 && msg.executionResult.exitCode !== null', width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
-                  circle(cx='12', cy='12', r='10')
-                  line(x1='15', y1='9', x2='9', y2='15')
-                  line(x1='9', y1='9', x2='15', y2='15')
-                span 执行结果
-              .ai-execution-result-actions
-                .ai-execution-result-exitcode(*ngIf='msg.executionResult.exitCode !== null', [class.success]='msg.executionResult.exitCode === 0', [class.fail]='msg.executionResult.exitCode !== 0')
-                  | 退出码: {{ msg.executionResult.exitCode }}
-                button.btn-copy-output((click)='copyOutput(msg.executionResult.stdout)', title='复制输出')
-                  svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
-                    rect(x='9', y='9', width='13', height='13', rx='2', ry='2')
-                    path(d='M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1')
-            .ai-execution-result-output(*ngIf='msg.executionResult.stdout') {{ msg.executionResult.stdout }}
-            .ai-execution-result-output.stderr(*ngIf='msg.executionResult.stderr') {{ msg.executionResult.stderr }}
-            .ai-execution-result-meta
-              span 耗时: {{ msg.executionResult.duration }}ms
-
-          .ai-approval-buttons(*ngIf='msg.executionResult')
-            button.btn-explain((click)='explainOutput()')
-              svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2')
-                circle(cx='12', cy='12', r='10')
-                path(d='M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3')
-                line(x1='12', y1='17', x2='12.01', y2='17')
-              span 解释输出
 
     .ai-loading-indicator(*ngIf='loading')
       .ai-loading-avatar
@@ -186,6 +165,9 @@
       .ai-loading-content
         .spinner
         span AI 正在思考...
+      button.btn-stop-loading((click)='stopStreaming()', title='停止生成')
+        svg(width='12', height='12', viewBox='0 0 24 24', fill='currentColor')
+          rect(x='6', y='6', width='12', height='12', rx='1')
 
   .ai-input-area
     textarea(
