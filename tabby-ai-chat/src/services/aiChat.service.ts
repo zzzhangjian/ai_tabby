@@ -566,6 +566,12 @@ export class AIChatService {
         this.messagesSubject.next([...current, message])
     }
 
+    removeMessage (id: string): void {
+        const messages = this.messagesSubject.value.filter(m => m.id !== id)
+        this.messagesSubject.next(messages)
+        this.saveCurrentSession()
+    }
+
     updateMessageContent (id: string, content: string): void {
         const messages = this.messagesSubject.value.map(m =>
             m.id === id ? { ...m, content } : m

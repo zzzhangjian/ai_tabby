@@ -95,6 +95,30 @@ export class AISidebarComponent implements OnInit, OnDestroy {
         this.userInput = ''
     }
 
+    isFollowedByFailedAi (msg: AIMessage, messages: AIMessage[]): boolean {
+        if (msg.role !== 'user') return false
+        const idx = messages.findIndex(m => m.id === msg.id)
+        if (idx === -1 || idx === messages.length - 1) return false
+        const next = messages[idx + 1]
+        if (!next || next.role !== 'assistant') return false
+        // 仅当 AI 回复是错误（无命令、无步骤、无思考过程）时显示
+        const hasCommands = (next.commands && next.commands.length > 0)
+        const hasCommand = !!next.command
+        const isError = !hasCommands && !hasCommand && (next.content?.startsWith('错误:') || next.content?.startsWith('错误：') || !!next.content?.match(/^Error|error/i))
+        return isError
+    }
+
+    resendMessage (msg: AIMessage): void {
+        if (this.loading) return
+        this.errorMessage = null
+        this.chatService.sendMessage(msg.content)
+    }
+
+    editMessage (msg: AIMessage): void {
+        if (this.loading) return
+        this.userInput = msg.content
+    }
+
     handleKeyEnter (event: KeyboardEvent): void {
         if (event.key === 'Enter' && !event.shiftKey) {
             event.preventDefault()
@@ -189,6 +213,39 @@ export class AISidebarComponent implements OnInit, OnDestroy {
         if (output) {
             this.clipboard.copy(output)
         }
+    }
+
+    copyMessage (msg: AIMessage): void {
+        const parts: string[] = []
+        if (msg.role === 'user') {
+            parts.push(msg.content)
+        } else {
+            if (msg.thinking) parts.push(`[思考过程]\n${msg.thinking}`)
+            if (msg.content) parts.push(msg.content)
+            if (msg.commands?.length) {
+                parts.push('[建议命令]')
+                msg.commands.forEach((step, i) => {
+                    parts.push(`${i + 1}. ${step.command}`)
+                    if (step.explanation) parts.push(`   ${step.explanation}`)
+                    if (step.executionResult) {
+                        if (step.executionResult.stdout) {
+                            parts.push(`   [输出]\n${step.executionResult.stdout}`)
+                        }
+                        if (step.executionResult.stderr) {
+                            parts.push(`   [错误]\n${step.executionResult.stderr}`)
+                        }
+                    }
+                })
+            }
+        }
+        const text = parts.join('\n\n')
+        if (text) {
+            this.clipboard.copy(text)
+        }
+    }
+
+    deleteMessage (msg: AIMessage): void {
+        this.chatService.removeMessage(msg.id)
     }
 
     openSettings (): void {

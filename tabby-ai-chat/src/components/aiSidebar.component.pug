@@ -83,6 +83,31 @@
             path(d='M2 17l10 5 10-5')
             path(d='M2 12l10 5 10-5')
         .ai-message-body
+          .ai-message-actions
+            .ai-message-actions-retry(*ngIf='msg.role === "user" && isFollowedByFailedAi(msg, messages)')
+              button.btn-message-action.btn-message-resend(title='重发', (click)='resendMessage(msg); $event.stopPropagation()')
+                svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2', stroke-linecap='round', stroke-linejoin='round')
+                  polyline(points='23 4 23 10 17 10')
+                  path(d='M20.49 15a9 9 0 1 1-2.12-9.36L23 10')
+              span.ai-message-action-text 重发
+              button.btn-message-action.btn-message-edit(title='编辑', (click)='editMessage(msg); $event.stopPropagation()')
+                svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2', stroke-linecap='round', stroke-linejoin='round')
+                  path(d='M12 20h9')
+                  path(d='M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z')
+              span.ai-message-action-text 编辑
+            .ai-message-actions-default
+              button.btn-message-action.btn-message-copy([title]='msg.role === "user" ? "复制问题" : "复制回答"', (click)='copyMessage(msg); $event.stopPropagation()')
+                svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2', stroke-linecap='round', stroke-linejoin='round')
+                  rect(x='9', y='9', width='13', height='13', rx='2', ry='2')
+                  path(d='M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1')
+              button.btn-message-action.btn-message-delete([title]='msg.role === "user" ? "删除问题" : "删除回答"', (click)='deleteMessage(msg); $event.stopPropagation()')
+                svg(width='12', height='12', viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='2', stroke-linecap='round', stroke-linejoin='round')
+                  polyline(points='3 6 5 6 21 6')
+                  path(d='M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6')
+                  path(d='M10 11v6')
+                  path(d='M14 11v6')
+                  path(d='M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2')
+
           .ai-message-content(*ngIf='msg.content && !msg.commands?.length') {{ msg.content }}
 
           .ai-collapsible-section.ai-thinking-section(*ngIf='msg.thinking', [class.collapsed]='!expandedThinking.has(msg.id)')
